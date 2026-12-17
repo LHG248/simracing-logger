@@ -73,24 +73,29 @@ alter table public.setups enable row level security;
 alter table public.setup_likes enable row level security;
 
 create policy "profiles are readable" on public.profiles for select using (true);
-create policy "own profile insert" on public.profiles for insert with check (id = auth.uid());
-create policy "own profile update" on public.profiles for update using (id = auth.uid());
+create policy "own profile insert" on public.profiles for insert with check (id = (select auth.uid()));
+create policy "own profile update" on public.profiles for update using (id = (select auth.uid()));
 
 create policy "own careers" on public.careers for all
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
 create policy "own races" on public.races for all
-  using (user_id = auth.uid())
+  using (user_id = (select auth.uid()))
   with check (
-    user_id = auth.uid()
-    and exists (select 1 from public.careers c where c.id = career_id and c.user_id = auth.uid())
+    user_id = (select auth.uid())
+    and exists (select 1 from public.careers c where c.id = career_id and c.user_id = (select auth.uid()))
   );
 
 create policy "setups are readable" on public.setups for select using (true);
-create policy "own setups insert" on public.setups for insert with check (user_id = auth.uid());
-create policy "own setups update" on public.setups for update using (user_id = auth.uid());
-create policy "own setups delete" on public.setups for delete using (user_id = auth.uid());
+create policy "own setups insert" on public.setups for insert with check (user_id = (select auth.uid()));
+create policy "own setups update" on public.setups for update using (user_id = (select auth.uid()));
+create policy "own setups delete" on public.setups for delete using (user_id = (select auth.uid()));
 
 create policy "likes are readable" on public.setup_likes for select using (true);
-create policy "own likes insert" on public.setup_likes for insert with check (user_id = auth.uid());
-create policy "own likes delete" on public.setup_likes for delete using (user_id = auth.uid());
+create policy "own likes insert" on public.setup_likes for insert with check (user_id = (select auth.uid()));
+create policy "own likes delete" on public.setup_likes for delete using (user_id = (select auth.uid()));
+
+-- Indexes for foreign keys used by the policies above.
+create index races_user_idx on public.races (user_id);
+create index setups_user_idx on public.setups (user_id);
+create index setup_likes_user_idx on public.setup_likes (user_id);
