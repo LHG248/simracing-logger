@@ -1,4 +1,5 @@
 // Browser-only store, used when Supabase isn't configured yet.
+import { summarize, type Lap, type NewLap } from "@/lib/analysis/types";
 import type { Career, NewRace, NewSetup, Race, Setup } from "@/lib/domain/types";
 import type { Store } from "./types";
 
@@ -26,6 +27,23 @@ function write(d: Data) {
     localStorage.setItem(KEY, JSON.stringify(d));
   } catch {
     /* storage full or blocked: keep going in memory */
+  }
+}
+
+// Laps carry long traces, so they live under their own key.
+const LAPS_KEY = "srm:laps:v1";
+function readLaps(): Lap[] {
+  try {
+    return JSON.parse(localStorage.getItem(LAPS_KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+function writeLaps(laps: Lap[]) {
+  try {
+    localStorage.setItem(LAPS_KEY, JSON.stringify(laps));
+  } catch {
+    /* storage full: keep going in memory */
   }
 }
 
@@ -86,5 +104,31 @@ export const localStore: Store = {
       s.likes += liked ? 1 : -1;
       write(d);
     }
+  },
+  async listLaps() {
+    return readLaps()
+      .map(summarize)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.lapNumber - b.lapNumber);
+  },
+  async getLaps(ids) {
+    const want = new Set(ids);
+    return readLaps().filter((l) => want.has(l.id));
+  },
+  async addLaps(list: NewLap[]) {
+    const laps = readLaps();
+    const seen = new Set(laps.map((l) => `${l.sessionUid}#${l.lapNumber}`));
+    let added = 0;
+    for (const l of list) {
+      const k = `${l.sessionUid}#${l.lapNumber}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      laps.push({ ...l, id: uid(), createdAt: now() });
+      added++;
+    }
+    writeLaps(laps);
+    return added;
+  },
+  async deleteSession(sessionUid) {
+    writeLaps(readLaps().filter((l) => l.sessionUid !== sessionUid));
   },
 };

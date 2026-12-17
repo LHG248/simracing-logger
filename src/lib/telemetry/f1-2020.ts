@@ -9,6 +9,8 @@ export const PACKET = {
 } as const;
 
 export const SIZES: Record<number, number> = {
+  [PACKET.motion]: 1464,
+  [PACKET.carTelemetry]: 1307,
   [PACKET.session]: 251,
   [PACKET.lapData]: 1190,
   [PACKET.event]: 35,
@@ -64,6 +66,8 @@ export interface Participants {
 export interface Lap {
   lastLapTime: number;
   currentLapTime: number;
+  sector1TimeMs: number;
+  sector2TimeMs: number;
   bestLapTime: number;
   lapDistance: number;
   totalDistance: number;
@@ -133,6 +137,40 @@ export interface CarSetups {
   cars: CarSetup[];
 }
 
+export interface CarMotion {
+  worldPositionX: number;
+  worldPositionY: number;
+  worldPositionZ: number;
+  gForceLateral: number;
+  gForceLongitudinal: number;
+  yaw: number;
+}
+
+export interface Motion {
+  header: Header;
+  cars: CarMotion[];
+}
+
+export interface CarTelemetry {
+  /** km/h */
+  speed: number;
+  /** 0 to 1 */
+  throttle: number;
+  /** -1 (full left) to 1 (full right) */
+  steer: number;
+  /** 0 to 1 */
+  brake: number;
+  /** -1 reverse, 0 neutral, 1 to 8 */
+  gear: number;
+  engineRpm: number;
+  drs: boolean;
+}
+
+export interface Telemetry {
+  header: Header;
+  cars: CarTelemetry[];
+}
+
 export interface EventPacket {
   header: Header;
   code: string;
@@ -141,6 +179,8 @@ export interface EventPacket {
 }
 
 export type Packet =
+  | { kind: "motion"; data: Motion }
+  | { kind: "carTelemetry"; data: Telemetry }
   | { kind: "session"; data: Session }
   | { kind: "lapData"; data: LapData }
   | { kind: "event"; data: EventPacket }
@@ -206,13 +246,13 @@ function readLapData(r: Reader, header: Header): LapData {
   const laps: Lap[] = [];
   for (let i = 0; i < CARS; i++) {
     const lastLapTime = r.f32(), currentLapTime = r.f32();
-    r.skip(2 + 2); // sector 1 and 2 ms
+    const sector1TimeMs = r.u16(), sector2TimeMs = r.u16();
     const bestLapTime = r.f32();
     r.skip(1 + 6 + 9); // best lap number, best lap sectors, best overall sectors
     const lapDistance = r.f32(), totalDistance = r.f32();
     r.skip(4); // safety car delta
     laps.push({
-      lastLapTime, currentLapTime, bestLapTime, lapDistance, totalDistance,
+      lastLapTime, currentLapTime, sector1TimeMs, sector2TimeMs, bestLapTime, lapDistance, totalDistance,
       carPosition: r.u8(), currentLapNum: r.u8(), pitStatus: r.u8(), sector: r.u8(),
       currentLapInvalid: r.u8() === 1, penalties: r.u8(), gridPosition: r.u8(),
       driverStatus: r.u8(), resultStatus: r.u8(),
@@ -251,6 +291,32 @@ function readCarSetups(r: Reader, header: Header): CarSetups {
   return { header, cars };
 }
 
+function readMotion(r: Reader, header: Header): Motion {
+  const cars: CarMotion[] = [];
+  for (let i = 0; i < CARS; i++) {
+    const worldPositionX = r.f32(), worldPositionY = r.f32(), worldPositionZ = r.f32();
+    r.skip(12 + 6 + 6); // velocity, forward and right direction
+    const gForceLateral = r.f32(), gForceLongitudinal = r.f32();
+    r.skip(4); // vertical g
+    const yaw = r.f32();
+    r.skip(8); // pitch, roll
+    cars.push({ worldPositionX, worldPositionY, worldPositionZ, gForceLateral, gForceLongitudinal, yaw });
+  }
+  return { header, cars }; // the player-only extra data that follows isn't needed
+}
+
+function readTelemetry(r: Reader, header: Header): Telemetry {
+  const cars: CarTelemetry[] = [];
+  for (let i = 0; i < CARS; i++) {
+    const speed = r.u16(), throttle = r.f32(), steer = r.f32(), brake = r.f32();
+    r.skip(1); // clutch
+    const gear = r.i8(), engineRpm = r.u16(), drs = r.u8() === 1;
+    r.skip(1 + 8 + 4 + 4 + 2 + 16 + 4); // rev lights, brake/tyre/engine temps, tyre pressures, surface
+    cars.push({ speed, throttle, steer, brake, gear, engineRpm, drs });
+  }
+  return { header, cars };
+}
+
 const VEHICLE_EVENTS = new Set(["FTLP", "RTMT", "TMPT", "RCWN", "PENA", "SPTP"]);
 
 function readEvent(r: Reader, header: Header): EventPacket {
@@ -274,6 +340,8 @@ export function parsePacket(buf: ArrayBuffer | Uint8Array): Packet | null {
   const expected = SIZES[header.packetId];
   if (expected === undefined || v.byteLength < expected) return null;
   switch (header.packetId) {
+    case PACKET.motion: return { kind: "motion", data: readMotion(r, header) };
+    case PACKET.carTelemetry: return { kind: "carTelemetry", data: readTelemetry(r, header) };
     case PACKET.session: return { kind: "session", data: readSession(r, header) };
     case PACKET.lapData: return { kind: "lapData", data: readLapData(r, header) };
     case PACKET.event: return { kind: "event", data: readEvent(r, header) };

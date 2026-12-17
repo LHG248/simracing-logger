@@ -6,6 +6,7 @@ import path from "node:path";
 export const HOME = process.env.SRM_HOME ?? path.join(os.homedir(), ".sim-racing-manager");
 export const RACES_DIR = path.join(HOME, "races");
 export const PENDING_DIR = path.join(HOME, "pending");
+export const PENDING_LAPS_DIR = path.join(HOME, "pending-laps");
 const SETTINGS = path.join(HOME, "settings.json");
 const AUTH = path.join(HOME, "auth.json");
 
@@ -15,7 +16,7 @@ export const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? 
 export const SITE_URL = process.env.SRM_SITE_URL ?? "https://simracing-logger-git-preview-srm-ae90.vercel.app";
 export const DEFAULT_PORT = 20777;
 
-for (const d of [HOME, RACES_DIR, PENDING_DIR]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+for (const d of [HOME, RACES_DIR, PENDING_DIR, PENDING_LAPS_DIR]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
 
 function readJson<T>(file: string, fallback: T): T {
   try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; }

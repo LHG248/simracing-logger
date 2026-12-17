@@ -1,9 +1,9 @@
 // Sim-Racing Manager telemetry app.
 //
-//   npm run telemetry            listen for the game and save each finished race
+//   npm run telemetry            listen for the game; save every lap and each finished race
 //   npm run telemetry -- login   sign in (also runs automatically the first time)
 //   npm run telemetry -- career  choose which career races go to
-//   npm run telemetry -- demo    send a pretend race to yourself, to test the setup
+//   npm run telemetry -- demo    send pretend laps and a pretend race to yourself, to test the setup
 //   npm run telemetry -- logout
 import dgram from "node:dgram";
 import fs from "node:fs";
@@ -19,8 +19,10 @@ import { seasonStandings } from "@/lib/domain/standings";
 import type { Career, NewRace } from "@/lib/domain/types";
 import { parsePacket } from "@/lib/telemetry/f1-2020";
 import { RaceRecorder, type RaceResult } from "@/lib/telemetry/race-recorder";
+import { LapTracer } from "@/lib/telemetry/lap-tracer";
+import { formatLapTime, type NewLap } from "@/lib/analysis/types";
 import {
-  DEFAULT_PORT, PENDING_DIR, RACES_DIR, SITE_URL, SUPABASE_KEY, SUPABASE_URL,
+  DEFAULT_PORT, PENDING_DIR, PENDING_LAPS_DIR, RACES_DIR, SITE_URL, SUPABASE_KEY, SUPABASE_URL,
   authStorage, listJson, saveJson, settings,
 } from "./config";
 
@@ -111,6 +113,13 @@ async function upload(career: Career, r: RaceResult): Promise<"saved" | "duplica
 }
 
 async function flushPending(career: Career) {
+  for (const { file, data } of listJson<NewLap>(PENDING_LAPS_DIR)) {
+    if (!data) continue;
+    try {
+      await store.addLaps([data]);
+      fs.unlinkSync(file);
+    } catch { break; /* still offline */ }
+  }
   for (const { file, data } of listJson<RaceResult>(PENDING_DIR)) {
     if (!data) continue;
     try {
@@ -133,8 +142,25 @@ async function handleRace(career: Career, r: RaceResult) {
   }
 }
 
+const bestLap = new Map<string, number>();
+
+async function handleLap(career: Career, raw: NewLap) {
+  const lap = { ...raw, careerId: career.id };
+  const best = bestLap.get(lap.sessionUid);
+  const isBest = lap.valid && !lap.pit && (best === undefined || lap.lapTimeMs < best);
+  if (isBest) bestLap.set(lap.sessionUid, lap.lapTimeMs);
+  const tags = [!lap.valid && "invalid", lap.pit && "pit", isBest && "best so far"].filter(Boolean).join(", ");
+  say(`Lap ${lap.lapNumber} (${lap.sessionKind}, ${lap.track}): ${formatLapTime(lap.lapTimeMs)}${tags ? ` (${tags})` : ""}`);
+  try {
+    await store.addLaps([lap]);
+  } catch {
+    saveJson(PENDING_LAPS_DIR, `${lap.sessionUid}-${lap.lapNumber}`, lap);
+  }
+}
+
 async function listen(port: number, career: Career) {
   const recorder = new RaceRecorder((r) => { void handleRace(career, r); });
+  const tracer = new LapTracer((l) => { void handleLap(career, l); });
   const sock = dgram.createSocket({ type: "udp4", reuseAddr: true });
   let packets = 0;
   sock.on("message", (msg) => {
@@ -142,9 +168,10 @@ async function listen(port: number, career: Career) {
     if (!p) return;
     if (packets++ === 0) say("Receiving data from F1 2020.");
     recorder.push(p);
+    tracer.feed(p);
   });
   await new Promise<void>((resolve, reject) => { sock.once("error", reject); sock.bind(port, "0.0.0.0", resolve); });
-  say(`\nRecording races for ${career.driverName} (${GAME.name}).`);
+  say(`\nRecording laps and races for ${career.driverName} (${GAME.name}).`);
   say(`Listening on port ${port}. In the game: Settings > Telemetry Settings > UDP Telemetry: On, UDP Format: 2020, UDP Port: ${port}.`);
   const ips = lanAddresses();
   if (ips.length) say(`Playing on a console or another computer? Set UDP IP Address to ${ips.join(" or ")}.`);
@@ -154,12 +181,43 @@ async function listen(port: number, career: Career) {
 }
 
 async function demo(port: number) {
-  // Plays a short pretend race into the app, the same way the game would.
+  // Plays pretend qualifying laps and a short pretend race into the app, the same way the game would.
   const P = await import("@/lib/telemetry/packets.testutil");
   const { SESSION_TYPES, RESULT_STATUS } = await import("@/lib/telemetry/f1-2020");
+  const { syntheticLap, SAMPLE_TRACK_LENGTH } = await import("@/lib/analysis/synthetic");
   const sock = dgram.createSocket("udp4");
-  const send = (b: Uint8Array) => new Promise<void>((r) => sock.send(b, port, "127.0.0.1", () => r()));
+  let sent = 0;
+  const send = async (b: Uint8Array) => {
+    await new Promise<void>((r) => sock.send(b, port, "127.0.0.1", () => r()));
+    if (++sent % 30 === 0) await new Promise((r) => setTimeout(r, 2)); // don't flood the receiver
+  };
   const me = 19, laps = 5;
+
+  // Qualifying: three flying laps, each driven a little differently.
+  const qUid = BigInt(Date.now()) * 10n;
+  const withQ = (b: Uint8Array) => { new DataView(b.buffer).setBigUint64(6, qUid, true); return b; };
+  await send(withQ(P.sessionPacket({ player: me, trackId: 25, sessionType: 7, totalLaps: 0, trackLength: Math.round(SAMPLE_TRACK_LENGTH) })));
+  const styles = [{}, { brakeEarly: { 0: 25, 3: 15 }, apex: { 2: 0.93 } }, { lateThrottle: { 3: 40, 7: 30 } }];
+  let last = 0;
+  for (let n = 0; n < styles.length; n++) {
+    const tr = syntheticLap(styles[n]);
+    const a = Math.floor(tr.t.length / 3), b = Math.floor((2 * tr.t.length) / 3);
+    for (let i = 0; i < tr.t.length; i += 2) {
+      const s1 = i >= a ? Math.round(tr.t[a] * 1000) : 0;
+      const s2 = i >= b ? Math.round((tr.t[b] - tr.t[a]) * 1000) : 0;
+      await send(withQ(P.telemetryPacket(me, { speed: tr.v[i], throttle: tr.thr[i] / 100, brake: tr.brk[i] / 100, steer: tr.str[i] / 100, gear: tr.gear[i] })));
+      await send(withQ(P.motionPacket(me, tr.x[i], tr.z[i])));
+      const cars: import("@/lib/telemetry/packets.testutil").LapIn[] = [];
+      cars[me] = { position: 1, lapNum: n + 1, lapDistance: i * tr.step, currentLapTime: tr.t[i], lastLapTime: last, s1, s2 };
+      await send(withQ(P.lapPacket(me, cars)));
+    }
+    last = tr.t.at(-1)!;
+  }
+  const fin: import("@/lib/telemetry/packets.testutil").LapIn[] = [];
+  fin[me] = { position: 1, lapNum: styles.length + 1, lapDistance: 5, currentLapTime: 0.1, lastLapTime: last };
+  await send(withQ(P.lapPacket(me, fin)));
+  say("Sent three pretend qualifying laps.");
+
   const uid = BigInt(Date.now());
   const withUid = (b: Uint8Array) => { new DataView(b.buffer).setBigUint64(6, uid, true); return b; };
   const grid = Array.from({ length: 20 }, (_, i) => ({ name: i === me ? "You" : `Demo driver ${i + 1}`, teamId: Math.floor(i / 2) }));

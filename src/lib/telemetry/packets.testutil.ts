@@ -32,10 +32,10 @@ function header(w: Writer, id: number, player: number, uid = UID) {
   w.u16(2020).u8(1).u8(18).u8(1).u8(id).u64(uid).f32(100).u32(1).u8(player).u8(255);
 }
 
-export function sessionPacket(o: { player: number; trackId: number; sessionType: number; totalLaps: number }) {
+export function sessionPacket(o: { player: number; trackId: number; sessionType: number; totalLaps: number; trackLength?: number }) {
   const w = new Writer(SIZES[PACKET.session]);
   header(w, PACKET.session, o.player);
-  w.u8(0).i8(30).i8(22).u8(o.totalLaps).u16(5300).u8(o.sessionType).i8(o.trackId).u8(0);
+  w.u8(0).i8(30).i8(22).u8(o.totalLaps).u16(o.trackLength ?? 5300).u8(o.sessionType).i8(o.trackId).u8(0);
   w.u16(1000).u16(7200);
   w.u8(80).u8(0).u8(0).u8(255).u8(0);
   w.u8(0).zeros(21 * 5);
@@ -55,15 +55,52 @@ export function participantsPacket(player: number, cars: { name: string; teamId:
   return w.done();
 }
 
-export function lapPacket(player: number, laps: { position: number; lapNum: number }[]) {
+export interface LapIn {
+  position: number;
+  lapNum: number;
+  lapDistance?: number;
+  currentLapTime?: number;
+  lastLapTime?: number;
+  s1?: number;
+  s2?: number;
+  invalid?: boolean;
+  pit?: boolean;
+}
+
+export function lapPacket(player: number, laps: LapIn[]) {
   const w = new Writer(SIZES[PACKET.lapData]);
   header(w, PACKET.lapData, player);
   for (let i = 0; i < CARS; i++) {
     const l = laps[i];
-    w.f32(90).f32(30).u16(30000).u16(30000).f32(89.5).u8(1).u16(1).u16(1).u16(1).zeros(9);
-    w.f32(100).f32(1000).f32(0);
-    w.u8(l?.position ?? 0).u8(l?.lapNum ?? 0).u8(0).u8(0).u8(0).u8(0).u8(l?.position ?? 0).u8(4).u8(2);
+    w.f32(l?.lastLapTime ?? 90).f32(l?.currentLapTime ?? 30).u16(l?.s1 ?? 30000).u16(l?.s2 ?? 30000);
+    w.f32(89.5).u8(1).u16(1).u16(1).u16(1).zeros(9);
+    w.f32(l?.lapDistance ?? 100).f32(1000).f32(0);
+    w.u8(l?.position ?? 0).u8(l?.lapNum ?? 0).u8(l?.pit ? 1 : 0).u8(0).u8(l?.invalid ? 1 : 0).u8(0).u8(l?.position ?? 0).u8(4).u8(2);
   }
+  return w.done();
+}
+
+export interface TelIn { speed: number; throttle: number; brake: number; steer: number; gear: number }
+
+export function telemetryPacket(player: number, me: TelIn) {
+  const w = new Writer(SIZES[PACKET.carTelemetry]);
+  header(w, PACKET.carTelemetry, player);
+  for (let i = 0; i < CARS; i++) {
+    const t = i === player ? me : { speed: 200, throttle: 1, brake: 0, steer: 0, gear: 7 };
+    w.u16(t.speed).f32(t.throttle).f32(t.steer).f32(t.brake).u8(0).i8(t.gear).u16(11000).u8(0).u8(50);
+    w.zeros(8 + 4 + 4).u16(100).zeros(16 + 4);
+  }
+  w.u32(0).u8(0).u8(255).i8(0);
+  return w.done();
+}
+
+export function motionPacket(player: number, x: number, z: number) {
+  const w = new Writer(SIZES[PACKET.motion]);
+  header(w, PACKET.motion, player);
+  for (let i = 0; i < CARS; i++) {
+    w.f32(i === player ? x : 0).f32(1).f32(i === player ? z : 0).zeros(12 + 6 + 6).f32(1.5).f32(-0.5).f32(1).f32(0.3).zeros(8);
+  }
+  w.zeros(SIZES[PACKET.motion] - w.o); // player-only extra data
   return w.done();
 }
 

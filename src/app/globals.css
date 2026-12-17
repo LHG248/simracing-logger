@@ -133,3 +133,34 @@ td button { background: transparent; border: 1px solid var(--line); color: var(-
   table { font-size: 13px; }
   .brow { grid-template-columns: 24px 92px minmax(0, 1fr) 36px; font-size: 14px; }
 }
+
+/* Telemetry */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sessions { display: grid; gap: 18px; margin-top: 18px; }
+.session .hd { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 8px; }
+.pick { width: 22px; height: 22px; min-height: 0; accent-color: var(--red); cursor: pointer; }
+.pickbar { position: sticky; top: 8px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 24px; padding: 10px 14px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; min-height: 64px; }
+.mini { color: var(--ink); font-weight: 600; font-size: 14px; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; text-decoration: none; display: inline-flex; min-height: 36px; align-items: center; }
+.mini:hover { border-color: var(--mute); }
+.sdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #9887ef; margin-right: 6px; vertical-align: 1px; }
+.summary { margin: 0; padding-left: 20px; }
+.summary li { margin: 0 0 10px; }
+.stack { display: grid; gap: 22px; }
+.chart .hd { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 16px; margin-bottom: 4px; }
+.chart h3 { font-size: 16px; }
+.legend { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 14px; color: var(--mute); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 16px; height: 2px; border-radius: 1px; display: inline-block; }
+.legend b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.chart svg { display: block; touch-action: pan-y; }
+.chart svg:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.maplegend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 14px; color: var(--mute); margin-top: 8px; }
+.swatches { display: inline-flex; gap: 2px; }
+.swatches i { width: 26px; height: 8px; border-radius: 2px; display: inline-block; }
+td.tip { white-space: normal; min-width: 240px; }
+details.card summary { cursor: pointer; min-height: 28px; }
+td .num, .num { font-variant-numeric: tabular-nums; }
+.lapno { display: inline-flex; align-items: center; gap: 8px; }
+@media (max-width: 600px) {
+  .session th, .session td { padding: 8px 6px; }
+}
