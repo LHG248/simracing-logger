@@ -36,6 +36,8 @@ export interface Race {
   source: RaceSource;
   /** Whole grid's result. Telemetry fills this; manual races may leave it empty. */
   classification: ClassEntry[] | null;
+  /** The game's session id, for races recorded by telemetry. */
+  sessionUid?: string | null;
   createdAt: string;
 }
 

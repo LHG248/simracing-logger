@@ -11,6 +11,7 @@ export function SiteNav() {
       <nav>
         <Link href="/">My careers</Link>
         <Link href="/setups">Setups</Link>
+        <Link href="/telemetry">Telemetry</Link>
         {cloud ? (
           session ? <button type="button" onClick={signOut}>Sign out</button> : <Link href="/login">Sign in</Link>
         ) : (

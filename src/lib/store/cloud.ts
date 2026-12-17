@@ -9,12 +9,12 @@ const toCareer = (r: any): Career => ({ id: r.id, driverName: r.driver_name, gam
 const toRace = (r: any): Race => ({
   id: r.id, careerId: r.career_id, season: r.season, round: r.round, track: r.track, team: r.team,
   grid: r.grid, finish: r.finish, dnf: r.dnf, lapsLed: r.laps_led, fastestLap: r.fastest_lap,
-  source: r.source, classification: r.classification, createdAt: r.created_at,
+  source: r.source, classification: r.classification, sessionUid: r.session_uid, createdAt: r.created_at,
 });
 const fromRace = (r: NewRace) => ({
   career_id: r.careerId, season: r.season, round: r.round, track: r.track, team: r.team, grid: r.grid,
   finish: r.finish, dnf: r.dnf, laps_led: r.lapsLed, fastest_lap: r.fastestLap, source: r.source,
-  classification: r.classification,
+  classification: r.classification, session_uid: r.sessionUid ?? null,
 });
 const toSetup = (r: any): Setup => ({
   id: r.id, gameId: r.game_id, track: r.track, conditions: r.conditions, author: r.author ?? "driver",

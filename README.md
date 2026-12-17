@@ -41,6 +41,8 @@ environment variables, and deploy. Every push to `main` then goes live by itself
 | Folder | What's in it |
 |---|---|
 | `src/lib/domain` | The rules: points, hat-tricks, grand slams, standings, titles, milestones. No UI. |
+| `src/lib/telemetry` | Reads F1 2020 UDP packets and turns a finished race into a career race. |
+| `collector` | The telemetry app you run while playing. |
 | `src/lib/store` | Where data is saved: `local.ts` (browser) or `cloud.ts` (Supabase). |
 | `src/app` | The pages: careers, overview, championships, log a race, milestones, results, setups. |
 | `supabase/migrations` | Database tables and the security rules that keep careers private. |
@@ -49,9 +51,25 @@ Races have an optional `classification`: every car's finishing position. The tel
 app will fill it from the game's end-of-race classification packet, which is what makes the
 drivers' and constructors' standings complete. Races typed in by hand may leave it empty.
 
+## Telemetry app (F1 2020)
+
+```bash
+npm run telemetry            # listen for the game and save each finished race
+npm run telemetry -- demo    # in a second window: send a pretend race, to test the setup
+npm run telemetry -- career  # switch which career races go to
+npm run telemetry -- logout
+```
+
+It listens on UDP port 20777, reads the game's Session, Participants, Lap Data, Car Setups
+and Final Classification packets (`src/lib/telemetry`), and saves each finished race with
+the whole grid's result. Sign-in, the chosen career and a backup of every race are kept in
+`~/.sim-racing-manager`. Races that fail to upload are retried every minute.
+
+In the game: Settings > Telemetry Settings > UDP Telemetry On, UDP Format 2020, port 20777.
+On a console, set UDP IP Address to the computer's address, which the app prints at start.
+
 ## Next steps
 
-1. F1 2020 telemetry collector: listen for the game's UDP packets (Session, Participants,
-   Final Classification, Car Setups) and save each race automatically.
-2. Lap analysis: where time is gained and lost, corner by corner.
-3. More F1 years (2021 to 25), each as a small adapter.
+1. Lap analysis: where time is gained and lost, corner by corner.
+2. More F1 years (2021 to 25), each as a small adapter beside `f1-2020.ts`.
+3. Package the telemetry app so players don't need Node.js.

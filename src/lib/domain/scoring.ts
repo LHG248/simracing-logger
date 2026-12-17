@@ -40,3 +40,16 @@ export function raceFlags(r: Race): RaceFlags {
 export function inOrder(races: Race[]): Race[] {
   return [...races].sort((a, b) => a.season - b.season || a.round - b.round || a.createdAt.localeCompare(b.createdAt));
 }
+
+/**
+ * Where a new race at `track` goes in the career: its calendar round, in the
+ * current season, or the next season once the calendar has come round again.
+ */
+export function placeRace(calendar: string[], races: Race[], track: string): { season: number; round: number } {
+  const ordered = inOrder(races);
+  const last = ordered.at(-1);
+  const idx = calendar.indexOf(track);
+  const round = idx >= 0 ? idx + 1 : (last ? last.round + 1 : 1);
+  if (!last) return { season: 1, round };
+  return round > last.round ? { season: last.season, round } : { season: last.season + 1, round };
+}
