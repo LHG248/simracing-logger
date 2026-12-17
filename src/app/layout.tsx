@@ -7,7 +7,7 @@ import "./globals.css";
 const main = Titillium_Web({ variable: "--font-main", subsets: ["latin"], weight: ["400", "600", "700", "900"] });
 
 export const metadata: Metadata = {
-  title: "Career logger",
+  title: { default: "Sim-Racing Manager", template: "%s · Sim-Racing Manager" },
   description: "Track your racing game career: wins, poles, grand slams, championships and milestones.",
 };
 

@@ -1,4 +1,4 @@
-# Career logger
+# Sim-Racing Manager
 
 A website for tracking your racing game career: wins, poles, podiums, grand slams,
 both championships, milestones, and a shared library of car setups.

@@ -7,7 +7,7 @@ export function SiteNav() {
   const { cloud, session, signOut } = useStore();
   return (
     <div className="site">
-      <Link href="/" className="brand"><i aria-hidden="true" /> Career logger</Link>
+      <Link href="/" className="brand"><i aria-hidden="true" /> Sim-Racing Manager</Link>
       <nav>
         <Link href="/">My careers</Link>
         <Link href="/setups">Setups</Link>
